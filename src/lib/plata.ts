@@ -231,6 +231,34 @@ export function estadoDeuda(dd: Deuda, movs: Movimiento[], hoyF: string) {
   return { saldo, i, cuotasPagadas, restantes, cuotaNueva, ultima, cuotaDelMes, movs: ms }
 }
 
+export interface CuotaPlan {
+  mes: string
+  interes: number
+  capital: number
+  otros: number // diferencia entre la cuota del banco y lo que pide la tasa (seguros u otros cargos)
+  saldo: number
+}
+
+/**
+ * Lo que falta mes a mes: cuánto de cada cuota es interés y cuánto capital. null si falta saldo, tasa o plazo.
+ * Si el banco dice más cuotas de las que da la tasa, la diferencia de la cuota va a `otros`.
+ */
+export function planDePago(dd: Deuda, e: ReturnType<typeof estadoDeuda>, hoyF: string): CuotaPlan[] | null {
+  const n = e.restantes
+  if (e.saldo == null || e.i == null || n == null || !isFinite(n) || n <= 0) return null
+  // Si las cuotas que faltan coinciden con la tasa, se paga la cuota del banco (la última sale más baja).
+  const pura = dd.modoAbono === 'cuota' || n !== Math.ceil(plazoPara(e.saldo, e.i, dd.cuota) - 1e-9) ? cuotaPara(e.saldo, e.i, n) : dd.cuota
+  const otros = dd.modoAbono === 'plazo' ? Math.max(0, dd.cuota - pura) : 0
+  const primero = sumarMeses(hoyF.slice(0, 7), e.cuotaDelMes ? 1 : 0)
+  let saldo = e.saldo
+  return Array.from({ length: n }, (_, k) => {
+    const interes = saldo * e.i!
+    const capital = k === n - 1 ? saldo : pura - interes
+    saldo -= capital
+    return { mes: sumarMeses(primero, k), interes: Math.round(interes), capital: Math.round(capital), otros: Math.round(otros), saldo: Math.max(0, Math.round(saldo)) }
+  })
+}
+
 export type Simulacion =
   | { modo: 'plazo'; cuotasAntes: number; cuotasDespues: number; interesesAhorrados: number }
   | { modo: 'cuota'; cuotaAntes: number; cuotaDespues: number; interesesAhorrados: number }

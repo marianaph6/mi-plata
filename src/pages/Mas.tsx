@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { db, guardarConfig, hoy, useDatos, type Datos, type Recurrente } from '../db'
+import { MODULOS, db, guardarConfig, hoy, useDatos, type Datos, type Modulo, type Recurrente } from '../db'
 import { acumulado, ahorroDebido, cop, csv, fechaCorta, fechaDe, fondoActual, leerValor, periodoDeFecha, reembolso, sumarMeses } from '../lib/plata'
 import { exportar, guardar, importar } from '../lib/respaldo'
 import { Campo, Etiqueta, Fila, Seccion, botonSecundario, entrada } from '../ui'
@@ -49,6 +49,42 @@ function EditarRecurrente({ r }: { r: Recurrente }) {
         </div>
       </div>
     </details>
+  )
+}
+
+function QueVer({ d }: { d: Datos }) {
+  const activos = d.cfg.modulos ?? MODULOS.map((m) => m.id)
+  const cambiar = async (id: Modulo, si: boolean) => {
+    // lo guardado, no lo pintado: dos toques seguidos no se pisan
+    const guardados = (await db.ajustes.get('config'))?.modulos ?? MODULOS.map((m) => m.id)
+    const nuevos = MODULOS.map((m) => m.id).filter((x) => (x === id ? si : guardados.includes(x)))
+    if (nuevos.length) guardarConfig({ modulos: nuevos })
+  }
+  const casilla = 'flex min-h-11 items-start gap-3 py-2'
+  return (
+    <Seccion titulo="Qué quiero ver" resumen={`${activos.length} de ${MODULOS.length}`}>
+      {MODULOS.map((m) => (
+        <label key={m.id} className={casilla}>
+          <input type="checkbox" className="mt-0.5 size-5" checked={activos.includes(m.id)} disabled={activos.length === 1 && activos.includes(m.id)} onChange={(e) => cambiar(m.id, e.target.checked)} />
+          <span>
+            {m.nombre}
+            <span className="block text-sm text-suave">{m.detalle}</span>
+          </span>
+        </label>
+      ))}
+      {activos.includes('deudas') && d.deudas.length > 0 && (
+        <>
+          <p className="mt-3 text-sm font-semibold">Deudas que veo</p>
+          {d.deudas.map((x) => (
+            <label key={x.id} className={casilla}>
+              <input type="checkbox" className="mt-0.5 size-5" checked={!x.oculta} onChange={(e) => db.deudas.update(x.id!, { oculta: !e.target.checked })} />
+              <span>{x.nombre}</span>
+            </label>
+          ))}
+        </>
+      )}
+      <p className="mt-2 text-xs text-suave">Lo que escondes se sigue guardando; vuelve a marcarlo cuando quieras.</p>
+    </Seccion>
   )
 }
 
@@ -109,6 +145,9 @@ export function Mas() {
   }
   const agregar = () => db.recurrentes.add({ nombre: 'Nuevo pago', categoria: 'Otros', valor: 0, dia: 1, medio: 'cuenta', tipo: 'fijo', activo: true })
   const fondo = fondoActual(d)
+  // Cuadre, ahorro e ingresos son del día a día; los pagos fijos, del día a día o de Pagos.
+  const dia = !d.cfg.modulos || d.cfg.modulos.includes('hoy')
+  const fijos = dia || d.cfg.modulos!.includes('pagos')
   const debesAhorro = ahorroDebido(d, hoy())
   const meta = d.cfg.metaEmergencia
   const compartidos = d.recs.filter((r) => r.activo && r.compartido)
@@ -126,9 +165,10 @@ export function Mas() {
     <>
       <h1 className="text-3xl font-bold tracking-tight">Más</h1>
 
-      <Cuadre key={`${d.cfg.reserva}-${fondo}`} d={d} />
+      <QueVer d={d} />
+      {dia && <Cuadre key={`${d.cfg.reserva}-${fondo}`} d={d} />}
 
-      <Seccion titulo="Ahorro" resumen={debesAhorro > 0 ? <span className="text-amber-800">te debes {cop(debesAhorro)}</span> : cop(fondo)}>
+      {dia && <Seccion titulo="Ahorro" resumen={debesAhorro > 0 ? <span className="text-amber-800">te debes {cop(debesAhorro)}</span> : cop(fondo)}>
         <Fila izq="Cajitas" der={cop(acumulado(d.movs, 'Ahorro'))} />
         {debesAhorro > 0 && (
           <div className="my-1 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm">
@@ -147,9 +187,9 @@ export function Mas() {
           <a href="#/gasto?cat=Fondo de emergencia" className={botonSecundario}>Abonar al fondo</a>
           <a href="#/gasto?tipo=ingreso&cat=Fondo de emergencia" className={botonSecundario}>Usé del fondo</a>
         </div>
-      </Seccion>
+      </Seccion>}
 
-      <Seccion titulo="Ingresos" resumen={cop(d.cfg.quincenas.reduce((t, q) => t + q.valor, 0))}>
+      {dia && <Seccion titulo="Ingresos" resumen={cop(d.cfg.quincenas.reduce((t, q) => t + q.valor, 0))}>
         <div className="grid grid-cols-2 gap-3">
           {d.cfg.quincenas.map((q) => (
             <Campo key={q.q} label={q.nombre} valor={q.valor} onGuardar={(v) => guardarConfig({ quincenas: d.cfg.quincenas.map((x) => (x.q === q.q ? { ...x, valor: (v as number) ?? 0 } : x)) })} />
@@ -157,13 +197,13 @@ export function Mas() {
           <Campo label="Separar para Pagos del 1" valor={d.cfg.reserva} onGuardar={(v) => guardarConfig({ reserva: (v as number) ?? 0 })} />
         </div>
         <a href="#/gasto?tipo=ingreso&cat=Prima" className={`mt-3 inline-block ${botonSecundario}`}>+ Ingreso extra</a>
-      </Seccion>
+      </Seccion>}
 
-      <Seccion titulo="Pagos recurrentes" resumen={d.recs.filter((r) => r.activo).length}>
+      {fijos && <Seccion titulo="Pagos recurrentes" resumen={d.recs.filter((r) => r.activo).length}>
         {d.recs.map((r) => <EditarRecurrente key={r.id} r={r} />)}
         <button type="button" onClick={agregar} className={`mt-2 ${botonSecundario}`}>+ Agregar</button>
         <p className="mt-2 text-xs text-suave">Sin día = presupuesto del mes (mercado, transporte).</p>
-      </Seccion>
+      </Seccion>}
 
       {(porConfirmar.length > 0 || d.cfg.pendientes.length > 0) && (
         <Seccion titulo="Por confirmar" resumen={porConfirmar.length + d.cfg.pendientes.length}>

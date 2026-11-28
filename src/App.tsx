@@ -4,19 +4,23 @@ import { Hoy } from './pages/Hoy'
 import { Mas } from './pages/Mas'
 import { Pagos } from './pages/Pagos'
 import { useRuta } from './lib/ruta'
+import { useDatos, type Modulo } from './db'
 
 // Máximo 3–4 pestañas. Cada una es una pantalla de src/pages.
 const TABS = [
-  { ruta: '/hoy', label: 'Hoy', emoji: '☀️', Pantalla: Hoy },
-  { ruta: '/pagos', label: 'Pagos', emoji: '✅', Pantalla: Pagos },
-  { ruta: '/deudas', label: 'Deudas', emoji: '📉', Pantalla: Deudas },
-  { ruta: '/mas', label: 'Más', emoji: '⋯', Pantalla: Mas },
+  { ruta: '/hoy', modulo: 'hoy' as Modulo, label: 'Hoy', emoji: '☀️', Pantalla: Hoy },
+  { ruta: '/pagos', modulo: 'pagos' as Modulo, label: 'Pagos', emoji: '✅', Pantalla: Pagos },
+  { ruta: '/deudas', modulo: 'deudas' as Modulo, label: 'Deudas', emoji: '📉', Pantalla: Deudas },
+  { ruta: '/mas', modulo: null, label: 'Más', emoji: '⋯', Pantalla: Mas },
 ]
 
 export default function App() {
   const { ruta, params } = useRuta()
   const esGasto = ruta.startsWith('/gasto') // registro rápido: el Atajo abre #/gasto
-  const actual = TABS.find((t) => ruta.startsWith(t.ruta)) ?? TABS[0]
+  const modulos = useDatos()?.cfg.modulos
+  // Solo las pantallas que elegiste en Más → Qué quiero ver; si abres una escondida, vas a la primera visible.
+  const tabs = TABS.filter((t) => !t.modulo || !modulos || modulos.includes(t.modulo))
+  const actual = tabs.find((t) => ruta.startsWith(t.ruta)) ?? tabs[0]
   const Pantalla = esGasto ? Gasto : actual.Pantalla
   return (
     <>
@@ -25,7 +29,7 @@ export default function App() {
       </main>
       <nav className="fixed inset-x-0 bottom-0 border-t border-linea bg-papel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-lg">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <a
               key={t.ruta}
               href={`#${t.ruta}`}

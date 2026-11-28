@@ -46,6 +46,8 @@ export interface Deuda {
   saldoFecha: string
   tasaEA: number | null // 0.071 = 7,1 % E.A.
   cuotasRestantes: number | null // en saldoFecha
+  plazoTotal?: number | null // cuotas del crédito completo, para ver el avance
+  oculta?: boolean // no se muestra en Deudas (Más → Qué quiero ver)
   modoAbono: 'plazo' | 'cuota' // qué reduce un abono extra
   prioridad: number
   notas?: string
@@ -55,6 +57,14 @@ export interface Deuda {
   tarjeta?: { acumula: boolean; pagoFecha: string | null }
 }
 
+/** Pantallas que se pueden esconder. Más siempre se ve. */
+export type Modulo = 'hoy' | 'pagos' | 'deudas'
+export const MODULOS: { id: Modulo; nombre: string; detalle: string }[] = [
+  { id: 'hoy', nombre: 'Día a día', detalle: 'Hoy: plata libre, gastos y lo que vence' },
+  { id: 'pagos', nombre: 'Pagos del mes', detalle: 'Pagos fijos y presupuesto' },
+  { id: 'deudas', nombre: 'Deudas', detalle: 'Créditos, intereses y cuándo terminas' },
+]
+
 export interface Config {
   clave: 'config'
   quincenas: { q: 1 | 2; nombre: string; valor: number }[] // q1 paga del 1 al 14, q2 del 15 al fin de mes
@@ -62,6 +72,7 @@ export interface Config {
   inicio: string // pagos anteriores a esta fecha no salen como pendientes
   metaEmergencia: number | null
   pendientes: string[]
+  modulos?: Modulo[] // sin definir = todos
   // Saldo real de la cuenta en un momento: desde ahí la quincena actual se calcula con plata real.
   cuadre?: { fecha: string; creado: number; saldo: number; reserva: number; fondo: number }
 }
