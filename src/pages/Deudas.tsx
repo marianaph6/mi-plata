@@ -251,7 +251,7 @@ export function Deudas() {
     return { dd, e, plan: planDePago(dd, e, f) }
   })
   const conPlan = creditos.filter((c) => c.plan)
-  const total = creditos.reduce((t, c) => t + (c.e.saldo ?? 0), 0)
+  const total = creditos.reduce((t, c) => t + (c.e.saldo ?? 0), 0) + deudas.reduce((t, x) => t + (x.tarjeta ? Math.max(0, saldoTarjeta(x, d.movs)) : 0), 0)
   const intereses = conPlan.reduce((t, c) => t + sumar(c.plan!, 'interes'), 0)
   const fin = conPlan.length === creditos.length ? creditos.map((c) => c.e.ultima ?? '').sort().at(-1) : null
   const faltan = creditos.filter((c) => !c.plan).map((c) => c.dd.nombre)
