@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { db, hoy, pagar, useDatos, type Recurrente } from '../db'
 import { cop, fechaCorta, leerValor, mesCorto, nombreMes, ocurrencias, pagoDe, pausado, presupuesto, sumarMeses } from '../lib/plata'
-import { Seccion, botonSecundario, entrada } from '../ui'
+import { Seccion, boton, botonSecundario, entrada } from '../ui'
 
 export function Pagos() {
   const d = useDatos()
@@ -50,7 +50,7 @@ export function Pagos() {
                   aria-label={pago ? `Desmarcar ${r.nombre}` : `Marcar ${r.nombre} como pagado`}
                   aria-pressed={!!pago}
                   onClick={() => (pago ? confirm(`¿Desmarcar ${r.nombre}?`) && db.movimientos.delete(pago.id!) : marcar())}
-                  className={`flex size-10 shrink-0 items-center justify-center rounded-full border-2 ${pago ? 'border-acento bg-acento text-white' : 'border-linea text-transparent'}`}
+                  className={`flex size-10 shrink-0 items-center justify-center rounded-full border-2 ${pago ? 'border-pagar bg-pagar text-white' : 'border-linea text-transparent'}`}
                 >
                   ✓
                 </button>
@@ -64,7 +64,7 @@ export function Pagos() {
                 <div className="mt-2 space-y-2 pl-13">
                   <div className="flex gap-2">
                     <input inputMode="numeric" aria-label="Valor real" value={valor} onChange={(e) => setValor(e.target.value)} className={entrada} />
-                    <button type="button" onClick={() => marcar(leerValor(valor) || r.valor)} className={`shrink-0 ${botonSecundario}`}>Pagado</button>
+                    <button type="button" onClick={() => marcar(leerValor(valor) || r.valor)} className={`shrink-0 ${boton('pagar')}`}>Pagué</button>
                   </div>
                   {r.categoria !== 'Ahorro' && (
                     <button type="button" onClick={() => pausarMes(r)} className={`w-full ${botonSecundario}`}>No lo pago este mes</button>
@@ -101,12 +101,12 @@ export function Pagos() {
               <li key={c.categoria}>
                 <div className="flex justify-between text-sm">
                   <span>{c.categoria}</span>
-                  <span className={`tabular-nums ${pasado ? 'font-semibold text-red-700' : 'text-suave'}`}>
+                  <span className={`tabular-nums ${pasado ? 'font-semibold text-alerta' : 'text-suave'}`}>
                     {cop(c.real)}{c.plan > 0 && ` / ${cop(c.plan)}`}
                   </span>
                 </div>
                 <div className="relative mt-1 h-1.5 rounded-full bg-linea">
-                  <div className={`absolute inset-y-0 left-0 rounded-full ${pasado ? 'bg-red-600' : 'bg-acento'}`} style={{ width: `${Math.min(100, (Math.max(c.real, 0) / (c.plan || tope)) * 100)}%` }} />
+                  <div className={`absolute inset-y-0 left-0 rounded-full ${pasado ? 'bg-alerta' : 'bg-acento'}`} style={{ width: `${Math.min(100, (Math.max(c.real, 0) / (c.plan || tope)) * 100)}%` }} />
                 </div>
               </li>
             )

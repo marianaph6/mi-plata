@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { MODULOS, db, guardarConfig, hoy, useDatos, type Datos, type Modulo, type Recurrente } from '../db'
 import { acumulado, ahorroDebido, cop, csv, fechaCorta, fechaDe, fondoActual, leerValor, periodoDeFecha, reembolso, sumarMeses } from '../lib/plata'
 import { exportar, guardar, importar } from '../lib/respaldo'
-import { Campo, Etiqueta, Fila, Seccion, botonSecundario, entrada } from '../ui'
+import { Campo, Etiqueta, Fila, Seccion, boton, botonSecundario, entrada } from '../ui'
 
 const URL_APP = 'https://marianaph6.github.io/mi-plata/'
 
@@ -13,7 +13,7 @@ function EditarRecurrente({ r }: { r: Recurrente }) {
       <summary className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 ${r.activo ? '' : 'text-suave line-through'}`}>
         <span className="truncate">
           {r.nombre}
-          {r.enRevision && <Etiqueta color="bg-amber-100 text-amber-900">en revisión</Etiqueta>}
+          {r.enRevision && <Etiqueta color="bg-entra/10 text-entra">en revisión</Etiqueta>}
         </span>
         <span className="shrink-0 text-sm tabular-nums text-suave">
           {cop(r.valor)} · {r.dia ? `día ${r.dia}` : 'sin día'}
@@ -120,7 +120,7 @@ function Cuadre({ d }: { d: Datos }) {
         {campo('Fondo de emergencia', fondo, setFondo)}
         <div className="text-sm">
           <span className="text-suave">Libre</span>
-          <p className={`mt-1 py-2 text-lg font-semibold tabular-nums ${s - r - f < 0 ? 'text-red-700' : ''}`}>{s ? cop(s - r - f) : '—'}</p>
+          <p className={`mt-1 py-2 text-lg font-semibold tabular-nums ${s - r - f < 0 ? 'text-alerta' : ''}`}>{s ? cop(s - r - f) : '—'}</p>
         </div>
       </div>
       <button type="button" disabled={!s} onClick={cuadrar} className="mt-3 rounded-full bg-acento px-4 py-2 font-semibold text-white disabled:opacity-40">Cuadrar</button>
@@ -168,12 +168,12 @@ export function Mas() {
       <QueVer d={d} />
       {dia && <Cuadre key={`${d.cfg.reserva}-${fondo}`} d={d} />}
 
-      {dia && <Seccion titulo="Ahorro" resumen={debesAhorro > 0 ? <span className="text-amber-800">te debes {cop(debesAhorro)}</span> : cop(fondo)}>
+      {dia && <Seccion titulo="Ahorro" resumen={debesAhorro > 0 ? <span className="text-abonar">te debes {cop(debesAhorro)}</span> : cop(fondo)}>
         <Fila izq="Cajitas" der={cop(acumulado(d.movs, 'Ahorro'))} />
         {debesAhorro > 0 && (
-          <div className="my-1 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm">
+          <div className="my-1 flex items-center justify-between gap-3 rounded-xl bg-abonar/10 p-3 text-sm">
             <span>Te debes <b>{cop(debesAhorro)}</b></span>
-            <a href={`#/gasto?cat=Ahorro&valor=${debesAhorro}`} className={`shrink-0 ${botonSecundario}`}>Ponerme al día</a>
+            <a href={`#/gasto?cat=Ahorro&valor=${debesAhorro}`} className={`shrink-0 ${boton('abonar')}`}>Ponerme al día</a>
           </div>
         )}
         <Fila izq="Fondo de emergencia" der={meta ? `${cop(fondo)} de ${cop(meta)}` : cop(fondo)} />
@@ -184,7 +184,7 @@ export function Mas() {
           <Campo label="Meta del fondo" valor={meta} onGuardar={(v) => guardarConfig({ metaEmergencia: v as number | null })} />
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <a href="#/gasto?cat=Fondo de emergencia" className={botonSecundario}>Abonar al fondo</a>
+          <a href="#/gasto?cat=Fondo de emergencia" className={boton('abonar')}>Abonar al fondo</a>
           <a href="#/gasto?tipo=ingreso&cat=Fondo de emergencia" className={botonSecundario}>Usé del fondo</a>
         </div>
       </Seccion>}
@@ -196,7 +196,7 @@ export function Mas() {
           ))}
           <Campo label="Separar para Pagos del 1" valor={d.cfg.reserva} onGuardar={(v) => guardarConfig({ reserva: (v as number) ?? 0 })} />
         </div>
-        <a href="#/gasto?tipo=ingreso&cat=Prima" className={`mt-3 inline-block ${botonSecundario}`}>+ Ingreso extra</a>
+        <a href="#/gasto?tipo=ingreso&cat=Prima" className={`mt-3 ${boton('entra')}`}>+ Ingreso extra</a>
       </Seccion>}
 
       {fijos && <Seccion titulo="Pagos recurrentes" resumen={d.recs.filter((r) => r.activo).length}>
@@ -222,7 +222,7 @@ export function Mas() {
       <Seccion titulo="Respaldo e instalación">
         <p className="text-xs text-suave">Tus datos viven solo en este teléfono: guarda una copia de vez en cuando.</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" onClick={async () => guardar(await exportar())} className="rounded-full bg-acento px-4 py-2 font-semibold text-white">Exportar respaldo</button>
+          <button type="button" onClick={async () => guardar(await exportar())} className={botonSecundario}>Exportar respaldo</button>
           <label className={botonSecundario}>
             Restaurar
             <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => restaurar(e.target.files?.[0])} />

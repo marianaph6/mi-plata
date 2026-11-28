@@ -1,13 +1,18 @@
 @import 'tailwindcss';
 
-/* Paleta mínima: cambia solo --color-acento por proyecto. */
+/* Cada color es un tipo de acción, igual en toda la app. Rojo solo para vencido, negativo o borrar. */
 @theme {
-  --color-fondo: #faf7f2;
+  --color-fondo: #f1f4f2;
   --color-papel: #ffffff;
-  --color-tinta: #2b2622;
-  --color-suave: #7a726b;
-  --color-linea: #ebe4da;
-  --color-acento: #0f7b5f;
+  --color-tinta: #15201b;
+  --color-suave: #5d6963;
+  --color-linea: #dde4e0;
+  --color-acento: #0f7b5f; /* registrar un gasto, avance */
+  --color-pagar: #2b59c3; /* pagar una cuota o una cuenta */
+  --color-abonar: #7647c2; /* abonar a capital, ahorrar */
+  --color-entra: #a86400; /* plata que llega */
+  --color-alerta: #c2362b; /* vencido, negativo, borrar */
+  --color-interes: #e0697f; /* lo que se va en intereses */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
 }
 

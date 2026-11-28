@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { db, hoy, pagar, useDatos, type Datos, type Deuda, type Movimiento } from '../db'
 import { PAGO_TARJETA, cop, diasEntre, estadoDeuda, fechaCorta, fechaDe, leerValor, mesCorto, nombreMes, planDePago, saldoTarjeta, simular, type CuotaPlan } from '../lib/plata'
 import { useRuta } from '../lib/ruta'
-import { Campo, Fila, Seccion, Tarjeta, botonSecundario, entrada } from '../ui'
+import { Campo, Fila, Seccion, Tarjeta, boton, entrada } from '../ui'
 
 function Simulador({ dd, e }: { dd: Deuda; e: ReturnType<typeof estadoDeuda> }) {
   const [texto, setTexto] = useState('')
@@ -18,23 +18,23 @@ function Simulador({ dd, e }: { dd: Deuda; e: ReturnType<typeof estadoDeuda> }) 
     <div>
       <p className="text-xs text-suave">{dd.modoAbono === 'plazo' ? 'Un abono aquí reduce el plazo.' : 'Un abono aquí reduce la cuota.'}</p>
       <input inputMode="numeric" placeholder="$ valor del abono" aria-label="Valor del abono" value={abono ? cop(abono) : ''} onChange={(ev) => setTexto(ev.target.value)} className={`mt-2 ${entrada}`} />
-      {abono > 0 && !s && <p className="mt-2 text-sm text-amber-900">Para simular, completa saldo y tasa en Datos.</p>}
+      {abono > 0 && !s && <p className="mt-2 text-sm text-suave">Para simular, completa saldo y tasa en Datos.</p>}
       {s?.modo === 'plazo' && (
         <div className="mt-2 text-sm">
           {e.restantes != null && isFinite(e.restantes) && <Fila izq="Cuotas que faltan" der={`${e.restantes} → ${e.restantes - (s.cuotasAntes - s.cuotasDespues)}`} />}
           <Fila izq="Terminas antes" der={`${s.cuotasAntes - s.cuotasDespues} meses`} />
-          <Fila izq="Te ahorras en intereses" der={<b>{cop(s.interesesAhorrados)}</b>} />
+          <Fila izq="Te ahorras en intereses" der={<b className="text-abonar">{cop(s.interesesAhorrados)}</b>} />
         </div>
       )}
       {s?.modo === 'cuota' && (
         <div className="mt-2 text-sm">
           <Fila izq="Cuota mensual" der={`${cop(s.cuotaAntes)} → ${cop(s.cuotaDespues)}`} />
-          <Fila izq="Te ahorras en intereses" der={<b>{cop(s.interesesAhorrados)}</b>} />
+          <Fila izq="Te ahorras en intereses" der={<b className="text-abonar">{cop(s.interesesAhorrados)}</b>} />
         </div>
       )}
       {abono > 0 && (
-        <button type="button" onClick={registrar} className={`mt-2 w-full ${botonSecundario}`}>
-          Ya lo hice: registrar abono
+        <button type="button" onClick={registrar} className={`mt-3 w-full ${boton('abonar')}`}>
+          Ya lo aboné
         </button>
       )}
     </div>
@@ -53,24 +53,24 @@ function TarjetaNubank({ t, movs, cambiar }: { t: Deuda; movs: Movimiento[]; cam
     if (valor >= saldo && t.tarjeta?.acumula && confirm('Quedó en $0. ¿Vuelves a pagar cada cargo el mismo día?'))
       cambiar({ tarjeta: { acumula: false, pagoFecha: null } })
   }
+  const fecha = t.tarjeta?.pagoFecha
   return (
     <Tarjeta>
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold">{t.nombre}</h2>
-        <span className={`text-xl font-bold tabular-nums ${saldo > 0 ? 'text-red-700' : ''}`}>{cop(saldo)}</span>
+        <span className="text-2xl font-bold tabular-nums">{cop(saldo)}</span>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-3">
-        <Campo label="La pago el" tipo="fecha" valor={t.tarjeta?.pagoFecha} onGuardar={(v) => cambiar({ tarjeta: { acumula: !!t.tarjeta?.acumula, pagoFecha: (v as string) || null } })} />
-      </div>
+      {fecha && <p className={`mt-1 text-sm ${fecha < hoy() ? 'text-alerta' : 'text-suave'}`}>Próximo pago el {fechaCorta(fecha)}</p>}
       {saldo > 0 && (
         <div className="mt-3 flex gap-2">
           <input inputMode="numeric" aria-label="Valor pagado" placeholder={cop(saldo)} value={leerValor(texto) ? cop(leerValor(texto)) : ''} onChange={(e) => setTexto(e.target.value)} className={entrada} />
-          <button type="button" onClick={pagarTarjeta} className={`shrink-0 ${botonSecundario}`}>Pagué</button>
+          <button type="button" onClick={pagarTarjeta} className={`shrink-0 ${boton('pagar')}`}>Pagué</button>
         </div>
       )}
       <details className="mt-2">
-        <summary className="min-h-11 cursor-pointer py-2 text-sm text-suave">Ajustes e historial</summary>
-        <label className="flex items-start gap-2 text-sm">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm text-suave">Datos y pagos</summary>
+        <Campo label="Próximo pago" tipo="fecha" valor={fecha} onGuardar={(v) => cambiar({ tarjeta: { acumula: !!t.tarjeta?.acumula, pagoFecha: (v as string) || null } })} />
+        <label className="mt-3 flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-0.5 size-5" checked={!!t.tarjeta?.acumula} onChange={(e) => cambiar({ tarjeta: { pagoFecha: t.tarjeta?.pagoFecha ?? null, acumula: e.target.checked } })} />
           <span>Los cargos nuevos se suman aquí y salen de la cuenta cuando pagues la tarjeta.</span>
         </label>
@@ -97,10 +97,8 @@ const historial = (ms: Movimiento[]) =>
       {[...ms].reverse().map((m) => (
         <li key={m.id}>
           <button type="button" onClick={() => confirm(`¿Borrar ${m.abono ? 'el abono' : 'la cuota'} de ${cop(m.valor)} del ${fechaCorta(m.fecha)}?`) && db.movimientos.delete(m.id!)} className="flex min-h-10 w-full items-center justify-between text-left">
-            <span>
-              {fechaCorta(m.fecha)} · {m.abono ? 'Abono' : 'Cuota'}
-            </span>
-            <span className="tabular-nums">{cop(m.valor)}</span>
+            <span>{m.abono ? 'Abono' : 'Cuota'} del {fechaCorta(m.fecha)}</span>
+            <span className={`tabular-nums ${m.abono ? 'text-abonar' : ''}`}>{cop(m.valor)}</span>
           </button>
         </li>
       ))}
@@ -117,23 +115,31 @@ function PagarCuota({ dd, e, d }: { dd: Deuda; e: ReturnType<typeof estadoDeuda>
   const f = hoy()
   const mes = e.proximo
   const vence = fechaDe(mes, dd.dia)
-  const [texto, setTexto] = useState('')
-  if (diasEntre(f, vence) > 10) return null
-  const valor = leerValor(texto) || dd.cuota
+  const [texto, setTexto] = useState<string | null>(null)
+  const faltan = diasEntre(f, vence)
+  if (faltan > 10) return null
+  const valor = leerValor(texto ?? '') || dd.cuota
   const r = d.recs.find((x) => x.deudaId === dd.id && x.activo)
   const pagarla = async () => {
     // Con el pago recurrente enlazado, Pagos y Hoy también la ven pagada.
     if (r) await pagar(r, vence, valor)
     else await db.movimientos.add({ fecha: f, tipo: 'gasto', valor, categoria: 'Deudas', medio: 'cuenta', nota: dd.nombre, deudaId: dd.id, vence, creado: Date.now() })
-    setTexto('')
+    setTexto(null)
   }
   return (
-    <div className="mt-3">
-      <p className="text-sm text-suave">Cuota de {nombreMes(mes)} · vence el {fechaCorta(vence)}</p>
-      <div className="mt-1 flex gap-2">
-        <input inputMode="numeric" aria-label="Valor pagado" placeholder={cop(dd.cuota)} value={leerValor(texto) ? cop(leerValor(texto)) : ''} onChange={(ev) => setTexto(ev.target.value)} className={entrada} />
-        <button type="button" onClick={pagarla} className={`shrink-0 ${botonSecundario}`}>Pagué</button>
+    <div className="mt-4">
+      <p className={`text-sm ${faltan < 0 ? 'font-medium text-alerta' : 'text-suave'}`}>
+        Cuota de {nombreMes(mes).split(' ')[0]}: {faltan < 0 ? 'venció' : 'vence'} el {fechaCorta(vence)}
+      </p>
+      <div className="mt-2 flex gap-2">
+        {texto != null && <input autoFocus inputMode="numeric" aria-label="Valor pagado" placeholder={cop(dd.cuota)} value={leerValor(texto) ? cop(leerValor(texto)) : ''} onChange={(ev) => setTexto(ev.target.value)} className={entrada} />}
+        <button type="button" onClick={pagarla} className={`${texto == null ? 'flex-1' : 'shrink-0'} ${boton('pagar')}`}>
+          {texto == null ? `Pagué ${cop(dd.cuota)}` : 'Pagué'}
+        </button>
       </div>
+      {texto == null && (
+        <button type="button" onClick={() => setTexto('')} className="mt-1 min-h-10 text-sm text-pagar">Pagué otro valor</button>
+      )}
     </div>
   )
 }
@@ -147,6 +153,8 @@ const Barra = ({ valor }: { valor: number }) => (
     <div className="h-2 rounded-full bg-acento" style={{ width: `${valor * 100}%` }} />
   </div>
 )
+
+const Punto = ({ color }: { color: string }) => <span aria-hidden className={`mr-2 inline-block size-2.5 rounded-full ${color}`} />
 
 const sumar = (plan: CuotaPlan[], k: 'interes' | 'capital' | 'otros') => plan.reduce((t, c) => t + c[k], 0)
 
@@ -171,30 +179,33 @@ function Detalle({ dd, d }: { dd: Deuda; d: Datos }) {
     <>
       <a href="#/deudas" className="inline-block py-2 text-suave">‹ Deudas</a>
       <h1 className="text-2xl font-bold tracking-tight">{dd.nombre}</h1>
-      <p className="text-sm text-suave">{dd.entidad}</p>
 
       <section className="mt-4">
         <p className="text-sm text-suave">Debes{e.movs.length ? ' (aprox.)' : ''}</p>
         <p className="text-4xl font-bold tracking-tight tabular-nums">{e.saldo != null ? cop(e.saldo) : '—'}</p>
         {av != null && <Barra valor={av} />}
         <p className="mt-2 text-sm text-suave">
-          {av != null && <>{dd.plazoTotal! - e.restantes!} de {dd.plazoTotal} cuotas · {Math.round(av * 100)} % · </>}
-          {e.ultima ? <>terminas en <b className="text-tinta">{mesCorto(e.ultima)}</b></> : 'fin por confirmar'}
+          {av != null && <>Llevas {dd.plazoTotal! - e.restantes!} de {dd.plazoTotal} cuotas. </>}
+          {e.ultima ? <>Terminas en <b className="text-tinta">{mesCorto(e.ultima)}</b>.</> : 'Fin por confirmar.'}
         </p>
         <PagarCuota dd={dd} e={e} d={d} />
       </section>
 
       {plan && prox ? (
-        <Tarjeta>
-          <Fila izq="Cuota" der={cop(dd.modoAbono === 'cuota' ? prox.interes + prox.capital : dd.cuota)} />
-          <Fila suave izq={`De la próxima (${mesCorto(prox.mes)}) van a intereses`} der={cop(prox.interes)} />
-          <Fila suave izq="…y a bajar la deuda" der={cop(prox.capital)} />
-          {prox.otros > 0 && <Fila suave izq="…y a seguros u otros cargos*" der={cop(prox.otros)} />}
+        <Tarjeta titulo={`Tu cuota de ${nombreMes(prox.mes).split(' ')[0]}`}>
+          <div className="flex h-3 overflow-hidden rounded-full" aria-hidden>
+            <div className="bg-interes" style={{ flex: prox.interes }} />
+            <div className="bg-acento" style={{ flex: prox.capital }} />
+            {prox.otros > 0 && <div className="bg-linea" style={{ flex: prox.otros }} />}
+          </div>
+          <div className="mt-2 text-sm">
+            <Fila izq={<><Punto color="bg-interes" />Intereses</>} der={cop(prox.interes)} />
+            <Fila izq={<><Punto color="bg-acento" />Baja tu deuda</>} der={cop(prox.capital)} />
+            {prox.otros > 0 && <Fila izq={<><Punto color="bg-linea" />Seguros y otros cargos</>} der={cop(prox.otros)} />}
+          </div>
           <div className="mt-2 border-t border-linea pt-2">
             <Fila izq="Intereses que te faltan" der={<b>{cop(sumar(plan, 'interes'))}</b>} />
-            <Fila suave izq={`Total por pagar en ${plan.length} cuotas`} der={cop(sumar(plan, 'interes') + sumar(plan, 'capital') + sumar(plan, 'otros'))} />
           </div>
-          {prox.otros > 0 && <p className="mt-2 text-xs text-suave">* El banco cuenta {e.restantes} cuotas; con la tasa, la cuota alcanzaría para menos. Esa diferencia se muestra como otros cargos: confírmala en el extracto.</p>}
         </Tarjeta>
       ) : (
         <Tarjeta><p className="text-sm text-suave">Para ver intereses y cuándo terminas, completa el saldo y la tasa en <b>Datos</b>.</p></Tarjeta>
@@ -202,9 +213,9 @@ function Detalle({ dd, d }: { dd: Deuda; d: Datos }) {
 
       {plan && (
         <Tarjeta titulo="Año a año">
-          <p className="mb-2 flex gap-3 text-xs text-suave">
-            <span><span className="mr-1 inline-block size-2 rounded-full bg-red-400" />intereses</span>
-            <span><span className="mr-1 inline-block size-2 rounded-full bg-acento" />deuda que bajas</span>
+          <p className="mb-2 flex gap-4 text-xs text-suave">
+            <span><Punto color="bg-interes" />Intereses</span>
+            <span><Punto color="bg-acento" />Baja tu deuda</span>
           </p>
           <ul className="space-y-3">
             {años.map((a) => (
@@ -214,7 +225,7 @@ function Detalle({ dd, d }: { dd: Deuda; d: Datos }) {
                   <span className="tabular-nums text-suave">queda {cop(a.saldo)}</span>
                 </div>
                 <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-linea">
-                  <div className="bg-red-400" style={{ width: `${(a.interes / tope) * 100}%` }} />
+                  <div className="bg-interes" style={{ width: `${(a.interes / tope) * 100}%` }} />
                   <div className="bg-acento" style={{ width: `${(a.capital / tope) * 100}%` }} />
                 </div>
                 <div className="mt-0.5 flex justify-between text-xs tabular-nums text-suave">
@@ -262,7 +273,7 @@ function Detalle({ dd, d }: { dd: Deuda; d: Datos }) {
           <Campo label="Cuotas que faltan" tipo="numero" valor={dd.cuotasRestantes} onGuardar={(v) => cambiar({ cuotasRestantes: v as number | null })} />
           <Campo label="Cuotas del crédito (total)" tipo="numero" valor={dd.plazoTotal} onGuardar={(v) => cambiar({ plazoTotal: v as number | null })} />
         </div>
-        <p className="mt-2 text-xs text-suave">Cuando llegue el extracto, actualiza saldo y fecha: así todo se recalcula con lo real.</p>
+        <p className="mt-2 text-xs text-suave">Con cada extracto, actualiza el saldo y su fecha.</p>
         {dd.notas && <p className="mt-2 text-xs text-suave">{dd.notas}</p>}
       </Seccion>
     </>
@@ -298,12 +309,8 @@ export function Deudas() {
         <section className="mt-3">
           <p className="text-sm text-suave">Debes en total</p>
           <p className="text-4xl font-bold tracking-tight tabular-nums">{cop(total)}</p>
-          <p className="mt-1 text-sm text-suave">
-            Cuotas al mes {cop(creditos.reduce((t, c) => t + c.dd.cuota, 0))}
-            {intereses > 0 && <> · intereses por pagar {cop(intereses)}</>}
-            {fin && <> · libre de deudas en <b className="text-tinta">{mesCorto(fin)}</b></>}
-          </p>
-          {faltan.length > 0 && <p className="mt-1 text-xs text-amber-900">Sin contar intereses de {faltan.join(', ')}: falta la tasa o el saldo.</p>}
+          {fin && <p className="mt-1">Libre de deudas en <b>{mesCorto(fin)}</b></p>}
+          {intereses > 0 && <p className="text-sm text-suave">Te faltan {cop(intereses)} en intereses{faltan.length > 0 && ` (sin contar ${faltan.join(', ')})`}</p>}
         </section>
       )}
 
@@ -313,21 +320,19 @@ export function Deudas() {
         const av = avance(dd, e.restantes)
         return (
           <div key={dd.id} className="mt-3 rounded-2xl border border-linea bg-papel p-4">
-          <a href={`#/deudas?id=${dd.id}`} className="block active:opacity-70">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-semibold">{dd.nombre}</h2>
-              <span className="shrink-0 text-suave">›</span>
-            </div>
-            <p className="mt-1 text-2xl font-bold tabular-nums">{e.saldo != null ? cop(e.saldo) : <span className="text-base font-normal text-suave">saldo por confirmar</span>}</p>
-            {av != null && <Barra valor={av} />}
-            <p className="mt-2 text-sm text-suave">
-              {cop(dd.cuota)}/mes
-              {e.restantes != null && isFinite(e.restantes) && <> · faltan {e.restantes}</>}
-              {e.ultima && <> · hasta {mesCorto(e.ultima)}</>}
-            </p>
-            <p className={`mt-1 text-sm ${e.cuotaDelMes ? 'text-emerald-800' : 'text-amber-900'}`}>{e.cuotaDelMes ? '✓ Al día este mes' : `Pendiente: día ${dd.dia}`}</p>
-          </a>
-          <PagarCuota dd={dd} e={e} d={d} />
+            <a href={`#/deudas?id=${dd.id}`} className="block active:opacity-70">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="font-semibold">{dd.nombre}</h2>
+                <span aria-hidden className="shrink-0 text-suave">›</span>
+              </div>
+              <p className="mt-1 text-2xl font-bold tabular-nums">{e.saldo != null ? cop(e.saldo) : <span className="text-base font-normal text-suave">Saldo por confirmar</span>}</p>
+              {av != null && <Barra valor={av} />}
+              <p className="mt-2 text-sm text-suave">
+                {e.restantes != null && isFinite(e.restantes) ? `Faltan ${e.restantes} cuotas` : 'Cuotas por confirmar'}
+                {e.ultima && `, terminas en ${mesCorto(e.ultima)}`}
+              </p>
+            </a>
+            <PagarCuota dd={dd} e={e} d={d} />
           </div>
         )
       })}

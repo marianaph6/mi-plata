@@ -18,10 +18,10 @@ import {
   type Periodo,
 } from '../lib/plata'
 import { ir, useRuta } from '../lib/ruta'
-import { Fila, Tarjeta, botonPrincipal, botonSecundario } from '../ui'
+import { Fila, Tarjeta, boton, botonPrincipal } from '../ui'
 
 const cuando = (faltan: number) =>
-  faltan < 0 ? <span className="text-red-700">vencido</span> : faltan === 0 ? 'hoy' : faltan === 1 ? 'mañana' : `en ${faltan} días`
+  faltan < 0 ? <span className="font-medium text-alerta">vencido</span> : faltan === 0 ? 'hoy' : faltan === 1 ? 'mañana' : `en ${faltan} días`
 
 const hasta = (p: Periodo) => fechaCorta(fechaDe(p.mes, p.q === 1 ? 14 : 31))
 
@@ -52,7 +52,7 @@ function Detalle({ d, f, p }: { d: Datos; f: ReturnType<typeof flujo>; p: Period
         <Fila suave izq="Pagos por hacer" der={`−${cop(f.porPagar)}`} />
         {f.porGastar > 0 && <Fila suave izq={`Por gastar (${f.variables.map((v) => v.r.nombre.toLowerCase()).join(', ')})`} der={`−${cop(f.porGastar)}`} />}
         {!c && p.q === 2 && !f.reservaHecha && d.cfg.reserva > 0 && (
-          <button type="button" onClick={separarReserva} className={`mt-2 w-full ${botonSecundario}`}>Ya separé {cop(d.cfg.reserva)}</button>
+          <button type="button" onClick={separarReserva} className={`mt-2 w-full ${boton('abonar')}`}>Ya separé {cop(d.cfg.reserva)}</button>
         )}
         <a href="#/mas" className="mt-2 inline-block font-semibold text-acento">{c ? 'Volver a cuadrar' : 'Cuadrar con mi cuenta'}</a>
       </div>
@@ -113,18 +113,18 @@ export function Hoy() {
   return (
     <>
       {guardado && (
-        <p role="status" className="mb-3 rounded-xl bg-emerald-100 px-3 py-2 text-sm font-medium text-emerald-900">Guardado: {cop(+guardado)} ✓</p>
+        <p role="status" className="mb-3 rounded-xl bg-acento/10 px-3 py-2 text-sm font-medium text-acento">Guardado: {cop(+guardado)} ✓</p>
       )}
 
       <section className="pt-2">
         <p className="text-sm text-suave">Libre hasta el {hasta(p)}</p>
-        <p className={`text-5xl font-bold tracking-tight tabular-nums ${actual.libre < 0 ? 'text-red-700' : ''}`}>{cop(actual.libre)}</p>
+        <p className={`text-5xl font-bold tracking-tight tabular-nums ${actual.libre < 0 ? 'text-alerta' : ''}`}>{cop(actual.libre)}</p>
         <Detalle d={d} f={actual} p={p} />
       </section>
 
       <a href="#/gasto" className={`mt-4 block text-center ${botonPrincipal}`}>+ Gasto</a>
       {!llego && !cuadradaYa && quincena.valor > 0 && cercaDePago && (
-        <a href={`#/gasto?tipo=ingreso&cat=Quincena&valor=${quincena.valor}`} className={`mt-2 block text-center ${botonSecundario}`}>
+        <a href={`#/gasto?tipo=ingreso&cat=Quincena&valor=${quincena.valor}`} className="mt-2 flex min-h-11 w-full items-center justify-center rounded-full border-2 border-entra font-semibold text-entra active:bg-entra/10">
           Llegó la quincena
         </a>
       )}
@@ -148,7 +148,7 @@ export function Hoy() {
                 type="button"
                 aria-label={`Marcar ${o.r.nombre} como pagado`}
                 onClick={() => pagar(o.r, o.vence)}
-                className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-linea text-acento active:bg-linea"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-pagar text-pagar active:bg-pagar active:text-white"
               >
                 ✓
               </button>
@@ -165,7 +165,7 @@ export function Hoy() {
                 <span className="block font-medium">Cobrar a {r.compartido!.con}</span>
                 <span className="text-sm text-suave">{r.nombre} · {fechaCorta(r.compartido!.proximo)}</span>
               </span>
-              <button type="button" onClick={() => cobrar(r)} className={botonSecundario}>Me pagó {cop(reembolso(r, d.movs))}</button>
+              <button type="button" onClick={() => cobrar(r)} className={boton('entra')}>Me pagó {cop(reembolso(r, d.movs))}</button>
             </li>
           ))}
         </ul>
@@ -175,7 +175,7 @@ export function Hoy() {
 
       <p className="mt-3 flex justify-between px-1 text-sm text-suave">
         <span>Siguiente quincena (del {sig.q === 1 ? 1 : 15} al {hasta(sig)})</span>
-        <span className={`tabular-nums ${libreSig < 0 ? 'text-red-700' : ''}`}>{cop(libreSig)}</span>
+        <span className={`tabular-nums ${libreSig < 0 ? 'text-alerta' : ''}`}>{cop(libreSig)}</span>
       </p>
 
       {ultimos.length > 0 && (
@@ -189,7 +189,7 @@ export function Hoy() {
                     <span className="block truncate">{m.nota ?? m.categoria}</span>
                     <span className="text-sm text-suave">{fechaCorta(m.fecha)}</span>
                   </span>
-                  <span className={`shrink-0 tabular-nums ${m.tipo === 'ingreso' ? 'text-emerald-700' : ''}`}>
+                  <span className={`shrink-0 tabular-nums ${m.tipo === 'ingreso' ? 'text-entra' : ''}`}>
                     {m.tipo === 'ingreso' ? '+' : '−'}
                     {cop(m.valor)}
                   </span>

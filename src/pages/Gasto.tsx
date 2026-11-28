@@ -4,6 +4,9 @@ import { GASTOS, INGRESOS, leerValor, sinSigno } from '../lib/plata'
 import { ir, useRuta } from '../lib/ruta'
 import { botonPrincipal, entrada } from '../ui'
 
+// Gasto en verde, plata que entra en ámbar: el mismo color de su botón en toda la app.
+const colorDe = (ingreso: boolean) => (ingreso ? 'border-entra bg-entra' : 'border-acento bg-acento')
+
 /** Registro rápido. `#/gasto` desde el Atajo; `#/gasto?tipo=ingreso&cat=Quincena&valor=…` para ingresos. */
 export function Gasto() {
   const { params } = useRuta()
@@ -63,7 +66,7 @@ export function Gasto() {
             role="radio"
             aria-checked={c === categoria}
             onClick={() => setCategoria(c)}
-            className={`min-h-11 rounded-full border px-4 text-sm font-medium ${c === categoria ? 'border-acento bg-acento text-white' : 'border-linea bg-papel'}`}
+            className={`min-h-11 rounded-full border px-4 text-sm font-medium ${c === categoria ? `${colorDe(esIngreso)} text-white` : 'border-linea bg-papel'}`}
           >
             {c}
           </button>
@@ -87,7 +90,7 @@ export function Gasto() {
         </div>
       )}
 
-      <button type="button" onClick={guardar} disabled={!v} className={`mt-4 ${botonPrincipal}`}>
+      <button type="button" onClick={guardar} disabled={!v} className={`mt-4 ${esIngreso ? botonPrincipal.replace('bg-acento', 'bg-entra') : botonPrincipal}`}>
         Guardar
       </button>
 

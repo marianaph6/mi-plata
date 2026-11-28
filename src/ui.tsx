@@ -21,6 +21,10 @@ export const Etiqueta = ({ children, color = 'bg-linea text-tinta' }: { children
 
 export const botonPrincipal = 'w-full rounded-2xl bg-acento py-4 text-lg font-semibold text-white active:opacity-80 disabled:opacity-40'
 export const botonSecundario = 'rounded-full border border-linea bg-papel px-4 py-2 font-semibold active:bg-linea'
+const fondos = { acento: 'bg-acento', pagar: 'bg-pagar', abonar: 'bg-abonar', entra: 'bg-entra' }
+/** Botón de una acción con plata: el color dice qué hace (ver src/index.css). */
+export const boton = (accion: keyof typeof fondos) =>
+  `inline-flex min-h-11 items-center justify-center rounded-full px-4 font-semibold text-white active:opacity-80 disabled:opacity-40 ${fondos[accion]}`
 export const entrada = 'w-full rounded-xl border border-linea bg-fondo px-3 py-2 text-base'
 
 /** Campo que guarda al salir. `tipo` decide cómo se muestra y se lee. Vacío = null (dato por confirmar). */
@@ -53,7 +57,7 @@ export function Campo({
     <label className="block text-sm">
       <span className="text-suave">
         {label}
-        {mostrar === '' && (tipo === 'pesos' || tipo === 'numero' || tipo === 'porcentaje') && <Etiqueta color="bg-amber-100 text-amber-900">por confirmar</Etiqueta>}
+        {mostrar === '' && (tipo === 'pesos' || tipo === 'numero' || tipo === 'porcentaje') && <Etiqueta color="bg-entra/10 text-entra">por confirmar</Etiqueta>}
       </span>
       <input
         key={mostrar}
