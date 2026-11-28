@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { db, hoy, useDatos, type Datos, type Deuda, type Movimiento } from '../db'
-import { PAGO_TARJETA, cop, estadoDeuda, fechaCorta, leerValor, mesCorto, planDePago, saldoTarjeta, simular, type CuotaPlan } from '../lib/plata'
+import { db, hoy, pagar, useDatos, type Datos, type Deuda, type Movimiento } from '../db'
+import { PAGO_TARJETA, cop, diasEntre, estadoDeuda, fechaCorta, fechaDe, leerValor, mesCorto, nombreMes, planDePago, saldoTarjeta, simular, type CuotaPlan } from '../lib/plata'
 import { useRuta } from '../lib/ruta'
 import { Campo, Fila, Seccion, Tarjeta, botonSecundario, entrada } from '../ui'
 
@@ -95,17 +95,48 @@ const historial = (ms: Movimiento[]) =>
   ms.length ? (
     <ul className="mt-1 text-sm">
       {[...ms].reverse().map((m) => (
-        <li key={m.id} className="flex justify-between py-0.5">
-          <span>
-            {fechaCorta(m.fecha)} · {m.abono ? 'Abono' : 'Cuota'}
-          </span>
-          <span className="tabular-nums">{cop(m.valor)}</span>
+        <li key={m.id}>
+          <button type="button" onClick={() => confirm(`¿Borrar ${m.abono ? 'el abono' : 'la cuota'} de ${cop(m.valor)} del ${fechaCorta(m.fecha)}?`) && db.movimientos.delete(m.id!)} className="flex min-h-10 w-full items-center justify-between text-left">
+            <span>
+              {fechaCorta(m.fecha)} · {m.abono ? 'Abono' : 'Cuota'}
+            </span>
+            <span className="tabular-nums">{cop(m.valor)}</span>
+          </button>
         </li>
       ))}
     </ul>
   ) : (
     <p className="text-sm text-suave">Aún no hay pagos registrados.</p>
   )
+
+/**
+ * Marcar la cuota sin pasar por Pagos (sirve con solo el módulo de Deudas).
+ * Aparece desde 10 días antes de que venza y hasta que se pague.
+ */
+function PagarCuota({ dd, e, d }: { dd: Deuda; e: ReturnType<typeof estadoDeuda>; d: Datos }) {
+  const f = hoy()
+  const mes = e.proximo
+  const vence = fechaDe(mes, dd.dia)
+  const [texto, setTexto] = useState('')
+  if (diasEntre(f, vence) > 10) return null
+  const valor = leerValor(texto) || dd.cuota
+  const r = d.recs.find((x) => x.deudaId === dd.id && x.activo)
+  const pagarla = async () => {
+    // Con el pago recurrente enlazado, Pagos y Hoy también la ven pagada.
+    if (r) await pagar(r, vence, valor)
+    else await db.movimientos.add({ fecha: f, tipo: 'gasto', valor, categoria: 'Deudas', medio: 'cuenta', nota: dd.nombre, deudaId: dd.id, vence, creado: Date.now() })
+    setTexto('')
+  }
+  return (
+    <div className="mt-3">
+      <p className="text-sm text-suave">Cuota de {nombreMes(mes)} · vence el {fechaCorta(vence)}</p>
+      <div className="mt-1 flex gap-2">
+        <input inputMode="numeric" aria-label="Valor pagado" placeholder={cop(dd.cuota)} value={leerValor(texto) ? cop(leerValor(texto)) : ''} onChange={(ev) => setTexto(ev.target.value)} className={entrada} />
+        <button type="button" onClick={pagarla} className={`shrink-0 ${botonSecundario}`}>Pagué</button>
+      </div>
+    </div>
+  )
+}
 
 /** Avance en cuotas: solo si se conoce el plazo total del crédito. */
 const avance = (dd: Deuda, restantes: number | null) =>
@@ -122,7 +153,7 @@ const sumar = (plan: CuotaPlan[], k: 'interes' | 'capital' | 'otros') => plan.re
 function Detalle({ dd, d }: { dd: Deuda; d: Datos }) {
   const f = hoy()
   const e = estadoDeuda(dd, d.movs, f)
-  const plan = planDePago(dd, e, f)
+  const plan = planDePago(dd, e)
   const av = avance(dd, e.restantes)
   const cambiar = (c: Partial<Deuda>) => {
     db.deudas.update(dd.id!, c)
@@ -150,6 +181,7 @@ function Detalle({ dd, d }: { dd: Deuda; d: Datos }) {
           {av != null && <>{dd.plazoTotal! - e.restantes!} de {dd.plazoTotal} cuotas · {Math.round(av * 100)} % · </>}
           {e.ultima ? <>terminas en <b className="text-tinta">{mesCorto(e.ultima)}</b></> : 'fin por confirmar'}
         </p>
+        <PagarCuota dd={dd} e={e} d={d} />
       </section>
 
       {plan && prox ? (
@@ -248,7 +280,7 @@ export function Deudas() {
   const deudas = d.deudas.filter((x) => !x.oculta).sort((a, b) => a.prioridad - b.prioridad)
   const creditos = deudas.filter((x) => !x.tarjeta).map((dd) => {
     const e = estadoDeuda(dd, d.movs, f)
-    return { dd, e, plan: planDePago(dd, e, f) }
+    return { dd, e, plan: planDePago(dd, e) }
   })
   const conPlan = creditos.filter((c) => c.plan)
   const total = creditos.reduce((t, c) => t + (c.e.saldo ?? 0), 0) + deudas.reduce((t, x) => t + (x.tarjeta ? Math.max(0, saldoTarjeta(x, d.movs)) : 0), 0)
@@ -280,7 +312,8 @@ export function Deudas() {
       {creditos.map(({ dd, e }) => {
         const av = avance(dd, e.restantes)
         return (
-          <a key={dd.id} href={`#/deudas?id=${dd.id}`} className="mt-3 block rounded-2xl border border-linea bg-papel p-4 active:bg-linea">
+          <div key={dd.id} className="mt-3 rounded-2xl border border-linea bg-papel p-4">
+          <a href={`#/deudas?id=${dd.id}`} className="block active:opacity-70">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="font-semibold">{dd.nombre}</h2>
               <span className="shrink-0 text-suave">›</span>
@@ -294,6 +327,8 @@ export function Deudas() {
             </p>
             <p className={`mt-1 text-sm ${e.cuotaDelMes ? 'text-emerald-800' : 'text-amber-900'}`}>{e.cuotaDelMes ? '✓ Al día este mes' : `Pendiente: día ${dd.dia}`}</p>
           </a>
+          <PagarCuota dd={dd} e={e} d={d} />
+          </div>
         )
       })}
     </>

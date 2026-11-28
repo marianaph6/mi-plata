@@ -208,27 +208,38 @@ export function estadoDeuda(dd: Deuda, movs: Movimiento[], hoyF: string) {
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.creado - b.creado)
   const i = dd.tasaEA == null ? null : tasaMes(dd.tasaEA)
   const cuotasPagadas = ms.filter((m) => !m.abono).length
+  // Si el banco cuenta más cuotas de las que da la tasa, la diferencia de la cuota son seguros u otros cargos: no bajan la deuda.
+  const nTasa = dd.saldo != null && i != null ? Math.ceil(plazoPara(dd.saldo, i, dd.cuota) - 1e-9) : null
+  const seguros =
+    dd.modoAbono === 'plazo' && dd.saldo != null && i != null && dd.cuotasRestantes && dd.cuotasRestantes !== nTasa
+      ? Math.max(0, dd.cuota - cuotaPara(dd.saldo, i, dd.cuotasRestantes))
+      : 0
+  const neta = dd.cuota - seguros
   let saldo = dd.saldo
   let sinAbonos = dd.saldo
   // shortcut: intereses de un mes por cada cuota pagada, sin contar días exactos; se corrige al actualizar el saldo con el extracto.
   if (saldo != null && sinAbonos != null && i != null)
     for (const m of ms) {
-      saldo = m.abono ? saldo - m.valor : saldo * (1 + i) - m.valor
-      if (!m.abono) sinAbonos = sinAbonos * (1 + i) - m.valor
+      saldo = m.abono ? saldo - m.valor : saldo * (1 + i) - (m.valor - seguros)
+      if (!m.abono) sinAbonos = sinAbonos * (1 + i) - (m.valor - seguros)
     }
   if (saldo != null) saldo = Math.max(0, Math.round(saldo))
   let restantes = dd.cuotasRestantes == null ? null : Math.max(0, dd.cuotasRestantes - cuotasPagadas)
   if (dd.modoAbono === 'plazo' && saldo != null && sinAbonos != null && i != null) {
-    const n = Math.ceil(plazoPara(saldo, i, dd.cuota) - 1e-9)
-    // Las cuotas del banco mandan (la cuota puede traer seguros); los abonos solo restan los meses que ahorran.
-    restantes = restantes == null ? n : Math.max(0, restantes - (Math.ceil(plazoPara(Math.max(0, sinAbonos), i, dd.cuota) - 1e-9) - n))
+    const n = Math.ceil(plazoPara(saldo, i, neta) - 1e-9)
+    // Las cuotas del banco mandan; los abonos solo restan los meses que ahorran.
+    restantes = restantes == null ? n : Math.max(0, restantes - (Math.ceil(plazoPara(Math.max(0, sinAbonos), i, neta) - 1e-9) - n))
   }
   const cuotaNueva = dd.modoAbono === 'cuota' && saldo != null && i != null && restantes ? Math.round(cuotaPara(saldo, i, restantes)) : null
   const mes = hoyF.slice(0, 7)
   // La cuota de este mes ya está contada si vencía antes de la fecha del saldo de referencia.
-  const cuotaDelMes = fechaDe(mes, dd.dia) < dd.saldoFecha || ms.some((m) => !m.abono && (m.vence ?? m.fecha).startsWith(mes))
-  const ultima = restantes == null || !isFinite(restantes) || restantes === 0 ? null : sumarMeses(mes, restantes - (cuotaDelMes ? 0 : 1))
-  return { saldo, i, cuotasPagadas, restantes, cuotaNueva, ultima, cuotaDelMes, movs: ms }
+  const pagadaEn = (m: string) => fechaDe(m, dd.dia) < dd.saldoFecha || ms.some((x) => !x.abono && (x.vence ?? x.fecha).startsWith(m))
+  const cuotaDelMes = pagadaEn(mes)
+  // La próxima cuota sin pagar (si pagaste la de diciembre en noviembre, es la de enero).
+  let proximo = mes
+  while (pagadaEn(proximo)) proximo = sumarMeses(proximo, 1)
+  const ultima = restantes == null || !isFinite(restantes) || restantes === 0 ? null : sumarMeses(proximo, restantes - 1)
+  return { saldo, i, seguros, neta, cuotasPagadas, restantes, cuotaNueva, ultima, cuotaDelMes, proximo, movs: ms }
 }
 
 export interface CuotaPlan {
@@ -243,13 +254,13 @@ export interface CuotaPlan {
  * Lo que falta mes a mes: cuánto de cada cuota es interés y cuánto capital. null si falta saldo, tasa o plazo.
  * Si el banco dice más cuotas de las que da la tasa, la diferencia de la cuota va a `otros`.
  */
-export function planDePago(dd: Deuda, e: ReturnType<typeof estadoDeuda>, hoyF: string): CuotaPlan[] | null {
+export function planDePago(dd: Deuda, e: ReturnType<typeof estadoDeuda>): CuotaPlan[] | null {
   const n = e.restantes
   if (e.saldo == null || e.i == null || n == null || !isFinite(n) || n <= 0) return null
-  // Si las cuotas que faltan coinciden con la tasa, se paga la cuota del banco (la última sale más baja).
-  const pura = dd.modoAbono === 'cuota' || n !== Math.ceil(plazoPara(e.saldo, e.i, dd.cuota) - 1e-9) ? cuotaPara(e.saldo, e.i, n) : dd.cuota
+  // Si las cuotas que faltan coinciden con la tasa, se paga la cuota neta (la última sale más baja).
+  const pura = dd.modoAbono === 'cuota' || n !== Math.ceil(plazoPara(e.saldo, e.i, e.neta) - 1e-9) ? cuotaPara(e.saldo, e.i, n) : e.neta
   const otros = dd.modoAbono === 'plazo' ? Math.max(0, dd.cuota - pura) : 0
-  const primero = sumarMeses(hoyF.slice(0, 7), e.cuotaDelMes ? 1 : 0)
+  const primero = e.proximo
   let saldo = e.saldo
   return Array.from({ length: n }, (_, k) => {
     const interes = saldo * e.i!
@@ -269,10 +280,10 @@ export function simular(dd: Deuda, e: ReturnType<typeof estadoDeuda>, abono: num
   const s0 = e.saldo
   const s1 = Math.max(0, s0 - abono)
   if (dd.modoAbono === 'plazo') {
-    const n0 = plazoPara(s0, e.i, dd.cuota)
-    const n1 = plazoPara(s1, e.i, dd.cuota)
+    const n0 = plazoPara(s0, e.i, e.neta)
+    const n1 = plazoPara(s1, e.i, e.neta)
     if (!isFinite(n0)) return null
-    return { modo: 'plazo', cuotasAntes: Math.ceil(n0 - 1e-9), cuotasDespues: Math.ceil(n1 - 1e-9), interesesAhorrados: Math.round((n0 - n1) * dd.cuota - (s0 - s1)) }
+    return { modo: 'plazo', cuotasAntes: Math.ceil(n0 - 1e-9), cuotasDespues: Math.ceil(n1 - 1e-9), interesesAhorrados: Math.round((n0 - n1) * e.neta - (s0 - s1)) }
   }
   const n = e.restantes
   if (!n) return null

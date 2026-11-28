@@ -155,12 +155,27 @@ describe('deudas', () => {
     const d: Deuda = { ...base, cuotasRestantes: 15 }
     expect(estadoDeuda(d, [], '2026-03-02').restantes).toBe(15)
     const abono = mov({ valor: 200_000, deudaId: 1, abono: true, fecha: '2026-03-02' })
-    expect(estadoDeuda(d, [abono], '2026-03-02').restantes).toBe(13) // 11 → 9 por la tasa
+    // la cuota trae seguros (15 cuotas del banco vs 11 por tasa): el abono ahorra 3 meses de la cuota neta
+    expect(estadoDeuda(d, [abono], '2026-03-02').restantes).toBe(12)
+  })
+
+  it('los seguros de la cuota no bajan la deuda y pagar antes corre la siguiente cuota', () => {
+    const d: Deuda = { ...base, cuotasRestantes: 15 }
+    const e0 = estadoDeuda(d, [], '2026-03-02')
+    expect(e0.seguros).toBeGreaterThan(0)
+    // paga en febrero la cuota de marzo
+    const cuota = mov({ valor: 100_000, deudaId: 1, vence: '2026-03-03', fecha: '2026-03-01' })
+    const e = estadoDeuda(d, [cuota], '2026-03-01')
+    expect(e.saldo).toBe(Math.round(1_000_000 * 1.01 - (100_000 - e0.seguros)))
+    expect(e.proximo).toBe('2026-04')
+    expect(e.restantes).toBe(14)
+    expect(e.ultima).toBe(e0.ultima) // pagar antes no cambia el mes final
+    expect(planDePago(d, e)![0].mes).toBe('2026-04')
   })
 
   it('plan de pago: el capital suma el saldo y termina en cero', () => {
     const e = estadoDeuda(base, [], '2026-03-02')
-    const plan = planDePago(base, e, '2026-03-02')!
+    const plan = planDePago(base, e)!
     expect(plan).toHaveLength(11)
     expect(plan[0].mes).toBe('2026-03') // la cuota de marzo aún no se paga
     expect(plan.reduce((t, c) => t + c.capital, 0)).toBeCloseTo(1_000_000, -1)
@@ -171,11 +186,11 @@ describe('deudas', () => {
 
   it('plan de pago: si el banco cuenta más cuotas, lo que sobra de la cuota va a otros', () => {
     const d: Deuda = { ...base, cuotasRestantes: 15 }
-    const plan = planDePago(d, estadoDeuda(d, [], '2026-03-02'), '2026-03-02')!
+    const plan = planDePago(d, estadoDeuda(d, [], '2026-03-02'))!
     expect(plan).toHaveLength(15)
     expect(plan[0].otros).toBeGreaterThan(0)
     expect(plan[0].interes + plan[0].capital + plan[0].otros).toBeCloseTo(100_000, -1)
-    expect(planDePago({ ...base, tasaEA: null }, estadoDeuda({ ...base, tasaEA: null }, [], '2026-03-02'), '2026-03-02')).toBeNull()
+    expect(planDePago({ ...base, tasaEA: null }, estadoDeuda({ ...base, tasaEA: null }, [], '2026-03-02'))).toBeNull()
   })
 
   it('sin saldo ni tasa cuenta cuotas y estima la última', () => {
